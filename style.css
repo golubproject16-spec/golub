@@ -54,3 +54,30 @@ body.dark .chat-item:hover{background:#252e40}
   .composer{padding-bottom:max(10px,env(safe-area-inset-bottom))}
   .toast{bottom:max(18px,env(safe-area-inset-bottom))}
 }
+
+
+/* Golub — polished glass / midnight-blue interface */
+:root{--accent:#7894ff;--accent2:rgba(120,148,255,.16);--line:rgba(173,190,230,.13);--shadow:0 18px 55px rgba(0,0,0,.24)}
+body{background:radial-gradient(ellipse at 18% 0%,#263d68 0,transparent 42%),radial-gradient(ellipse at 100% 100%,#342b62 0,transparent 38%),#101827;color:#eef3ff}
+.app{max-width:1540px;background:rgba(17,26,43,.86);backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.08);border-radius:24px;overflow:hidden;margin:12px auto;height:calc(100vh - 24px);box-shadow:0 25px 90px rgba(0,0,0,.35)}
+.sidebar{background:linear-gradient(180deg,rgba(26,39,63,.97),rgba(17,27,46,.97));border-color:rgba(255,255,255,.08)}
+.topbar,.chat-header,.user-strip{background:transparent;border-color:rgba(255,255,255,.08)}
+.brand-icon{background:linear-gradient(145deg,#8da8ff,#8268d9);color:white;box-shadow:0 8px 24px #647ff455}
+.search-wrap,.composer input{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.07);color:#eef3ff}
+.search-wrap input,.composer input{color:#eef3ff}
+.search-wrap input::placeholder,.composer input::placeholder{color:#9baac5}
+.tabs{margin:8px 14px 5px;padding:5px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.07);border-radius:999px;gap:3px}
+.tab{flex:1;padding:10px 7px;border-radius:999px;color:#aab8d2;font-size:13px;transition:background .22s,transform .22s,color .22s}
+.tab.active{background:linear-gradient(120deg,#6688f5,#8a72df);color:white;box-shadow:0 5px 18px #647ff455}
+.sidebar-content{padding:12px}.section-label{color:#8f9fbd}.chat-item{color:#edf2ff;transition:background .18s,transform .18s}.chat-item:hover{background:rgba(255,255,255,.07);transform:translateX(2px)}.chat-item.selected{background:rgba(111,143,255,.18)}
+.avatar{background:linear-gradient(145deg,#32486f,#51477b);color:white;border:1px solid rgba(255,255,255,.1)}
+.user-strip{border-top:1px solid rgba(255,255,255,.08)}.user-mini b,.chat-header b,.item-copy b{color:#f3f6ff}.user-mini small,.chat-header small,.item-copy small{color:#9eacc6}
+.chat-area{background:radial-gradient(ellipse at 50% 0%,rgba(66,91,151,.22),transparent 52%),linear-gradient(145deg,#17243b,#141d31)}
+.chat-header{background:rgba(22,34,56,.78);backdrop-filter:blur(18px)}.messages{background-image:radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:22px 22px}
+.message{background:rgba(255,255,255,.095);color:#f0f4ff;border:1px solid rgba(255,255,255,.07);border-radius:18px 18px 18px 5px;box-shadow:0 8px 24px rgba(0,0,0,.12);backdrop-filter:blur(12px)}.message.mine{background:linear-gradient(135deg,rgba(91,126,230,.95),rgba(113,91,196,.95));border-color:rgba(255,255,255,.13);border-radius:18px 18px 5px 18px}.message small{color:#c0cbea}.read-checks{font-size:11px;letter-spacing:-3px;margin-left:4px;color:#c3cee4}.read-checks.seen{color:#8fe5ff}
+.composer{background:rgba(19,30,50,.92);border-top:1px solid rgba(255,255,255,.08);backdrop-filter:blur(18px)}.composer input{border-radius:999px;padding:14px 18px}.icon-btn{color:#c1cde4}.icon-btn:hover{background:rgba(255,255,255,.09);color:white}.send-btn{border-radius:50%;background:linear-gradient(135deg,#7798ff,#8b70e2);box-shadow:0 7px 20px #718df044}.empty-state{color:#9eacc6}.empty-state h2{color:#f1f5ff}.empty-bird{background:linear-gradient(145deg,#263f70,#473d70);color:#c4d2ff;box-shadow:0 15px 40px #0004}
+.sidebar-hint{color:#a7b5cf}.settings-wrap{color:#eef3ff}.settings-wrap input,.settings-wrap textarea,.settings-wrap select,.username-readonly{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:#eef3ff}.settings-wrap label{color:#aab8d2}.btn.primary{background:linear-gradient(120deg,#6688f5,#8a72df)}.btn.secondary{background:rgba(255,255,255,.1);color:#e5ebfa}
+.modal-card{background:#1b2942;color:#eef3ff;border:1px solid rgba(255,255,255,.1)}.modal-card p{color:#b4c1d9}.profile-modal-avatar{width:76px;height:76px;border-radius:50%;margin:12px auto;background:#344b78;display:grid;place-items:center;font-size:38px;overflow:hidden}.profile-modal-avatar img{width:100%;height:100%;object-fit:cover}.profile-sections{display:flex;gap:8px}.profile-sections button{flex:1;padding:11px;border-radius:12px;background:rgba(255,255,255,.09);color:#eef3ff}
+.onboarding{background:radial-gradient(ellipse at 20% 10%,#526fb9,transparent 45%),linear-gradient(145deg,#101827,#24274a)}.setup-card{border:1px solid rgba(255,255,255,.15);box-shadow:0 25px 80px #050b18aa}.toast{background:#263957;color:#fff;border:1px solid rgba(255,255,255,.12)}
+body.dark{background:#101827}
+@media(max-width:700px){.app{margin:0;height:100dvh;border:0;border-radius:0}.sidebar{background:linear-gradient(180deg,#1a2944,#111c30)}.tabs{margin:8px 16px}.user-strip{padding-bottom:max(13px,env(safe-area-inset-bottom))}.chat-area{background:linear-gradient(145deg,#17243b,#141d31)}}

@@ -6,7 +6,7 @@ import {
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc,
   query, where, getDocs, onSnapshot, runTransaction, serverTimestamp,
-  orderBy, limit
+  orderBy, limit, arrayUnion
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -443,7 +443,14 @@ async function openChat(chat) {
   if (stopMessagesListener) stopMessagesListener();
   const messagesQuery = query(collection(db, 'chats', chat.id, 'messages'), orderBy('createdAt', 'asc'), limit(150));
   stopMessagesListener = onSnapshot(messagesQuery, snapshot => {
-    renderMessages(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
+    const incoming = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+    renderMessages(incoming);
+    // Отмечаем входящие сообщения прочитанными, пока чат открыт.
+    incoming.forEach(message => {
+      if (message.authorUid !== currentUser.uid && !(message.readBy || []).includes(currentUser.uid)) {
+        updateDoc(doc(db, 'chats', chat.id, 'messages', message.id), { readBy: arrayUnion(currentUser.uid) }).catch(() => {});
+      }
+    });
   }, error => showToast(friendlyError(error)));
 }
 function renderMessages(messages) {
@@ -467,6 +474,13 @@ function renderMessages(messages) {
     const time = document.createElement('small');
     const date = message.createdAt?.toDate ? message.createdAt.toDate() : new Date();
     time.textContent = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    if (message.authorUid === currentUser.uid) {
+      const checks = document.createElement('span');
+      checks.className = 'read-checks' + ((message.readBy || []).some(uid => uid !== currentUser.uid) ? ' seen' : '');
+      checks.textContent = (message.readBy || []).some(uid => uid !== currentUser.uid) ? '✓✓' : '✓';
+      checks.title = checks.classList.contains('seen') ? 'Прочитано' : 'Отправлено';
+      time.append(' ', checks);
+    }
     bubble.append(time);
     box.append(bubble);
   });
@@ -662,6 +676,18 @@ $('#logoutBtn').addEventListener('click', async () => {
   try { await signOut(auth); } catch (error) { showToast(friendlyError(error)); }
 });
 $('#backToListBtn').addEventListener('click', () => $('#app').classList.remove('chat-open'));
+$('#chatMoreBtn')?.addEventListener('click', () => {
+  if (!currentChat) return;
+  const other = otherParticipant(currentChat);
+  const modal = $('#modalContent');
+  modal.innerHTML = `<h2>${esc(chatTitle(currentChat))}</h2><p>${esc(chatSubtitle(currentChat))}</p><div class="profile-modal-avatar" id="profileModalAvatar"></div><p>${esc(other.bio || 'Пока ничего не рассказал о себе.')}</p><div class="profile-sections"><button type="button" data-profile-section="media">Фото и видео</button><button type="button" data-profile-section="audio">Голосовые</button></div><p id="profileSectionText">Материалы этого чата будут отображаться здесь.</p>`;
+  setAvatar($('#profileModalAvatar'), chatAvatar(currentChat));
+  modal.querySelectorAll('[data-profile-section]').forEach(button => button.addEventListener('click', () => {
+    const type = button.dataset.profileSection;
+    $('#profileSectionText').textContent = type === 'media' ? 'Галерея фото и видео появится после подключения файлового хранилища.' : 'Список голосовых сообщений появится здесь.';
+  }));
+  $('#modal').classList.remove('hidden');
+});
 $('#modalClose').addEventListener('click', () => $('#modal').classList.add('hidden'));
 
 function showToast(message) {
