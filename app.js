@@ -84,3 +84,16 @@ $('#searchInput').oninput=()=>{const q=$('#searchInput').value.trim();if(!q){tab
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));renderSidebar();});
 $('#profileBtn').onclick=()=>{tab='settings';document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab==='settings'));renderSidebar();};
 $('#logoutBtn').onclick=()=>signOut(auth);$('#chatMenuBtn').onclick=()=>alert('Меню чата добавим позже.');$('#modalClose').onclick=()=>$('#modal').classList.add('hidden');
+const backToListBtn = document.createElement('button');
+backToListBtn.className = 'icon-btn';
+backToListBtn.textContent = '←';
+backToListBtn.title = 'Назад к разделам';
+backToListBtn.style.fontSize = '25px';
+
+document.querySelector('.chat-header').prepend(backToListBtn);
+
+backToListBtn.onclick = () => {
+  $('#app').classList.remove('chat-open');
+  $('#chatPanel').classList.add('hidden');
+  $('#emptyState').classList.remove('hidden');
+};
