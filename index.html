@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Голубь — Голубиная связь</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="onboarding" class="onboarding hidden">
+  <div class="welcome-mark">✉</div>
+  <div class="welcome-title">Голубь</div>
+  <div class="welcome-sub">Голубиная связь</div>
+  <section class="setup-card">
+    <div class="steps" id="stepLabel">Шаг 1 из 3</div>
+    <h1 id="stepTitle">Придумай юзернейм</h1>
+    <p id="stepHint">По нему тебя смогут найти другие люди.</p>
+    <div id="stepContent"></div>
+    <div class="setup-actions">
+      <button id="backBtn" class="btn secondary hidden">Назад</button>
+      <button id="nextBtn" class="btn primary">Далее</button>
+    </div>
+  </section>
+  <p class="tiny-note">Это тестовая версия. Аккаунт пока хранится только на этом устройстве.</p>
+</div>
+
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <header class="topbar">
+      <div class="brand"><span class="brand-icon">✉</span><div><b>Голубь</b><small>Голубиная связь</small></div></div>
+      <button class="icon-btn" id="profileBtn" title="Профиль">☻</button>
+    </header>
+    <div class="search-wrap"><span>⌕</span><input id="searchInput" placeholder="Поиск людей и групп"></div>
+    <div class="tabs">
+      <button class="tab active" data-tab="chats">Ящик</button>
+      <button class="tab" data-tab="people">Стая</button>
+      <button class="tab" data-tab="settings">Настройки</button>
+    </div>
+    <div id="sidebarContent" class="sidebar-content"></div>
+    <div class="user-strip"><div id="miniAvatar" class="avatar small">🐦</div><div class="user-mini"><b id="miniName">Мой профиль</b><small id="miniHandle">@username</small></div><button id="logoutBtn" class="icon-btn" title="Сменить аккаунт">⇄</button></div>
+  </aside>
+  <main class="chat-area">
+    <div id="emptyState" class="empty-state">
+      <div class="empty-bird">✉</div><h2>Твой почтовый ящик</h2>
+      <p>Пока здесь тихо. Найди человека через поиск или напиши себе в Избранное.</p>
+    </div>
+    <section id="chatPanel" class="chat-panel hidden">
+      <header class="chat-header"><div id="chatAvatar" class="avatar">⭐</div><div><b id="chatTitle">Избранное</b><small id="chatSubtitle">Личные заметки</small></div><div class="chat-header-spacer"></div><button class="icon-btn" id="chatMenuBtn">•••</button></header>
+      <div id="messages" class="messages"></div>
+      <div class="composer">
+        <button id="emojiBtn" class="icon-btn" title="Смайлики">☺</button>
+        <button id="attachBtn" class="icon-btn" title="Прикрепить фото или сделать стикер">＋</button>
+        <input id="messageInput" placeholder="Написать письмо..." autocomplete="off">
+        <button id="recordBtn" class="icon-btn" title="Записать голосовое">🎙</button>
+        <button id="sendBtn" class="send-btn">➤</button>
+        <div id="emojiPicker" class="emoji-picker hidden"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<input type="file" id="avatarFile" accept="image/*" hidden>
+<input type="file" id="mediaFile" accept="image/*,video/*" hidden>
+<input type="file" id="stickerFile" accept="image/*" hidden>
+<div id="modal" class="modal hidden"><div class="modal-card"><button id="modalClose" class="modal-close">×</button><div id="modalContent"></div></div></div>
+<script src="app.js"></script>
+</body></html>
