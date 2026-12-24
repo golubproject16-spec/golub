@@ -280,18 +280,18 @@ function openCropper(image) {
       showToast('Аватарка обновлена');
     } catch (error) {
       save.disabled = false;
-      showToast(friendlyError(error));
+      showToast(`Аватар не сохранён: ${error.code || error.message}`);
     }
   };
   draw();
-  $('#modal').classList.remove('hidden');
+  $('#modal').classList.remove('sheet', 'hidden');
 }
 $('#wallFile').addEventListener('change', async event => {
   const file = event.target.files?.[0];
   event.target.value = '';
   if (!file) return;
   try {
-    localStorage.setItem('golub_wallimg', await imageToDataUrl(file, 1400, 0.7, 600000));
+    localStorage.setItem('golub_wallimg', await imageToDataUrl(file, 2000, 0.85, 900000).catch(() => imageToDataUrl(file, 1400, 0.7, 900000)));
     localStorage.setItem('golub_wall', 'custom');
     applyTheme();
     if (activeTab === 'settings') renderSidebar();
@@ -391,11 +391,13 @@ function applyTheme() {
   style.setProperty('--wallimg', `url("${pref('golub_wallimg', '')}")`);
   style.setProperty('--fs', pref('golub_font', '15') + 'px');
   style.setProperty('--r', pref('golub_radius', '20') + 'px');
+  style.setProperty('--dim', pref('golub_dim', '25') / 100);
   const bubble = pref('golub_bubble', '');
   if (bubble) style.setProperty('--mine', bubble);
   else style.removeProperty('--mine');
 }
 function markTab() {
+  requestAnimationFrame(syncNav);
   document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.tab === activeTab));
 }
 function listenForChats() {
@@ -472,6 +474,7 @@ function createChatRow(chat) {
   const avatar = document.createElement('div');
   avatar.className = 'avatar';
   setAvatar(avatar, chatAvatar(chat));
+  avatar.style.setProperty('--hue', [...chatTitle(chat)].reduce((sum, char) => sum + char.charCodeAt(0) * 37, 0) % 360);
   const copy = document.createElement('div');
   copy.className = 'item-copy';
   const name = document.createElement('b');
@@ -496,7 +499,10 @@ function createChatRow(chat) {
     event.stopPropagation();
     showUser(chat.members.find(id => id !== currentUser.uid));
   });
-  row.addEventListener('click', () => openChat(chat));
+  row.addEventListener('click', () => {
+    if (activeTab === 'people' && chat.type === 'direct') showUser(chat.members.find(id => id !== currentUser.uid));
+    else openChat(chat);
+  });
   return row;
 }
 function renderSettings(box) {
@@ -529,8 +535,8 @@ function renderSettings(box) {
     });
     wrap.querySelector('.swatches').append(swatch);
   });
-  wrap.querySelector('.swatches').insertAdjacentHTML('afterend', `<label for="bubbleSelect">Цвет моих сообщений</label><select id="bubbleSelect"><option value="">Как акцент</option><option value="#1f7a5c">Изумрудный</option><option value="#a23f6d">Ягодный</option><option value="#454b6b">Графитовый</option></select><label for="fontRange">Размер текста</label><input type="range" id="fontRange" min="13" max="21"><label for="radiusRange">Скругление сообщений</label><input type="range" id="radiusRange" min="8" max="24"><div class="preview"><div class="message">Так выглядит входящее</div><div class="message mine">А так моё</div></div><button class="btn secondary" type="button" id="wallUpload">Загрузить свои обои</button><button class="btn secondary" type="button" id="wallReset">Стандартный фон</button>`);
-  for (const [id, key, fallback] of [['#bubbleSelect', 'golub_bubble', ''], ['#fontRange', 'golub_font', '15'], ['#radiusRange', 'golub_radius', '20']]) {
+  wrap.querySelector('.swatches').insertAdjacentHTML('afterend', `<label for="bubbleSelect">Цвет моих сообщений</label><select id="bubbleSelect"><option value="">Как акцент</option><option value="#1f7a5c">Изумрудный</option><option value="#a23f6d">Ягодный</option><option value="#454b6b">Графитовый</option></select><label for="fontRange">Размер текста</label><input type="range" id="fontRange" min="13" max="21"><label for="radiusRange">Скругление сообщений</label><input type="range" id="radiusRange" min="8" max="24"><label for="dimRange">Затемнение своих обоев</label><input type="range" id="dimRange" min="0" max="70"><div class="preview"><div class="message">Так выглядит входящее</div><div class="message mine">А так моё</div></div><button class="btn secondary" type="button" id="wallUpload">Загрузить свои обои</button><button class="btn secondary" type="button" id="wallReset">Стандартный фон</button>`);
+  for (const [id, key, fallback] of [['#bubbleSelect', 'golub_bubble', ''], ['#fontRange', 'golub_font', '15'], ['#radiusRange', 'golub_radius', '20'], ['#dimRange', 'golub_dim', '25']]) {
     $(id).value = pref(key, fallback);
     $(id).addEventListener('input', event => { localStorage.setItem(key, event.target.value); applyTheme(); });
   }
@@ -857,7 +863,7 @@ async function startDirectChat(otherUser) {
       }
     }) };
     activeTab = 'chats';
-    document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.tab === activeTab));
+    markTab();
     $('#searchInput').value = '';
     openChat(chat);
   } catch (error) {
@@ -869,12 +875,12 @@ $('#searchInput').addEventListener('input', () => {
   const value = $('#searchInput').value.trim();
   if (!value) {
     activeTab = 'chats';
-    document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.tab === activeTab));
+    markTab();
     renderSidebar();
     return;
   }
   activeTab = 'people';
-  document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.tab === activeTab));
+  markTab();
   searchTimer = setTimeout(() => searchUsers(value), 350);
 });
 document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => {
@@ -898,29 +904,48 @@ $('#peerBtn').addEventListener('click', async () => {
 });
 function openProfile(user, own) {
   const box = $('#modalContent');
-  box.innerHTML = `<div class="avatar big"></div><h2>${esc(user.displayName || user.username)}</h2><small>@${esc(user.username)}</small><p>${esc(user.bio || '')}</p>`;
+  box.innerHTML = `<div class="hero"><div class="avatar big"></div><h2>${esc(user.displayName || user.username)}</h2></div><div class="actions"></div><div class="card"><small>Имя пользователя</small><p>@${esc(user.username)}</p>${user.bio ? `<small>О себе</small><p>${esc(user.bio)}</p>` : ''}</div>`;
   setAvatar(box.querySelector('.avatar'), user.avatar);
-  if (own) {
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'btn primary';
-    edit.textContent = 'Изменить профиль';
-    edit.addEventListener('click', () => {
-      $('#modal').classList.add('hidden');
-      $('#app').classList.remove('chat-open');
-      activeTab = 'settings';
-      $('#searchInput').value = '';
-      markTab();
-      renderSidebar();
-    });
-    box.append(edit);
-  }
-  if (!own) {
-    const write = Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', textContent: 'Написать' });
-    write.addEventListener('click', () => { $('#modal').classList.add('hidden'); startDirectChat(user); });
-    box.append(write);
-  }
+  const actions = box.querySelector('.actions');
+  const action = (label, run) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+    button.addEventListener('click', run);
+    actions.append(button);
+  };
+  const close = () => $('#modal').classList.add('hidden');
+  if (own) action('Изменить профиль', () => {
+    close();
+    $('#app').classList.remove('chat-open');
+    $('#searchInput').value = '';
+    document.querySelector('.tab[data-tab="settings"]').click();
+  });
+  else action('Написать', () => { close(); startDirectChat(user); });
+  action('Копировать @', () => navigator.clipboard.writeText('@' + user.username).then(() => showToast('Скопировано'), () => showToast('Не удалось скопировать')));
+  if (!own) showMedia(box, user.uid);
+  $('#modal').classList.add('sheet');
   $('#modal').classList.remove('hidden');
+}
+async function showMedia(box, uid) {
+  const id = 'dm_' + [currentUser.uid, uid].sort().join('_');
+  if (!chats.some(chat => chat.id === id)) return;
+  const section = document.createElement('div');
+  section.innerHTML = '<div class="segments"><button type="button" class="on">Медиа</button><button type="button">Голосовые</button></div><div class="media">Загрузка…</div>';
+  box.append(section);
+  const grid = section.querySelector('.media');
+  try {
+    const result = await getDocs(query(collection(db, 'chats', id, 'messages'), orderBy('createdAt', 'desc'), limit(150)));
+    const items = result.docs.map(item => item.data());
+    const buttons = section.querySelectorAll('button');
+    const show = index => {
+      buttons.forEach((button, i) => button.classList.toggle('on', i === index));
+      const found = items.filter(item => index ? item.type === 'audio' : item.type === 'image' || item.type === 'sticker');
+      grid.className = index ? 'media voices' : 'media';
+      grid.replaceChildren(...found.map(item => Object.assign(document.createElement(index ? 'audio' : 'img'), index ? { src: item.data, controls: true } : { src: item.data, alt: 'Фото' })));
+      if (!found.length) grid.textContent = index ? 'Голосовых пока нет' : 'Фото пока нет';
+    };
+    buttons.forEach((button, i) => button.addEventListener('click', () => show(i)));
+    show(0);
+  } catch (error) { grid.textContent = friendlyError(error); }
 }
 async function syncParticipants() {
   const uid = currentUser.uid;
@@ -1052,3 +1077,43 @@ function showToast(message) {
 }
 
 renderRegisterStep();
+
+const nav = $('.tabs');
+const tabButtons = [...nav.querySelectorAll('.tab')];
+let shownTab = 1;
+let drag = null;
+function syncNav() {
+  const index = tabButtons.findIndex(button => button.dataset.tab === activeTab);
+  nav.style.setProperty('--i', index);
+  $('#pageTitle').textContent = tabButtons[index].textContent;
+  if (index !== shownTab && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $('#sidebarContent').animate([{ opacity: 0, transform: `translateX(${index > shownTab ? 36 : -36}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  shownTab = index;
+}
+const position = x => {
+  const rect = nav.getBoundingClientRect();
+  return Math.min(2, Math.max(0, (x - rect.left - 6) / ((rect.width - 12) / 3) - .5));
+};
+tabButtons.forEach(button => button.addEventListener('click', syncNav));
+nav.addEventListener('pointerdown', event => { drag = { x: event.clientX, moved: false }; });
+nav.addEventListener('pointermove', event => {
+  if (!drag) return;
+  if (!drag.moved) {
+    if (Math.abs(event.clientX - drag.x) < 6) return;
+    drag.moved = true;
+    nav.setPointerCapture(event.pointerId);
+    nav.classList.add('dragging');
+  }
+  nav.style.setProperty('--i', position(event.clientX));
+});
+function endDrag(event) {
+  if (drag?.moved) {
+    nav.classList.remove('dragging');
+    if (event.type === 'pointerup') tabButtons[Math.round(position(event.clientX))].click();
+    else syncNav();
+  }
+  drag = null;
+}
+nav.addEventListener('pointerup', endDrag);
+nav.addEventListener('pointercancel', endDrag);
