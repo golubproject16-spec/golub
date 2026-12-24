@@ -5,7 +5,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc,
-  query, where, getDocs, onSnapshot, runTransaction, serverTimestamp,
+  query, where, getDocs, onSnapshot, runTransaction, serverTimestamp, deleteDoc,
   orderBy, limit
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
@@ -41,6 +41,9 @@ let recordStream = null;
 let audioChunks = [];
 let searchTimer = null;
 let replyTo = null;
+let editing = null;
+let shownMessages = [];
+let markedId = null;
 let seenIds = null;
 
 function showError(message) {
@@ -323,7 +326,10 @@ function listenForChats() {
     if (activeTab !== 'settings') renderSidebar();
     if (currentChatId) {
       const refreshed = chats.find(chat => chat.id === currentChatId);
-      if (refreshed) currentChat = refreshed;
+      if (refreshed) {
+        currentChat = refreshed;
+        if (shownMessages.length) renderMessages(shownMessages);
+      }
     }
   }, error => showToast(friendlyError(error)));
 }
@@ -392,6 +398,22 @@ function createChatRow(chat) {
   preview.textContent = chat.type === 'favorites' ? 'Личные заметки' : (activeTab === 'people' ? chatSubtitle(chat) : chat.lastMessage || chatSubtitle(chat));
   copy.append(name, preview);
   row.append(avatar, copy);
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const at = chat.updatedAt?.toDate?.();
+  if (at && chat.lastMessage) {
+    const today = at.toDateString() === new Date().toDateString();
+    meta.textContent = at.toLocaleString('ru-RU', today ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit' });
+  }
+  if (chat.lastSender && chat.lastSender !== currentUser.uid && (chat.updatedAt?.seconds || 0) > (chat.lastRead?.[currentUser.uid]?.seconds || 0)) {
+    meta.append(Object.assign(document.createElement('i'), { title: 'Есть непрочитанные' }));
+  }
+  row.append(meta);
+  avatar.addEventListener('click', event => {
+    if (chat.type !== 'direct') return;
+    event.stopPropagation();
+    showUser(chat.members.find(id => id !== currentUser.uid));
+  });
   row.addEventListener('click', () => openChat(chat));
   return row;
 }
@@ -399,7 +421,7 @@ function renderSettings(box) {
   appendSectionLabel(box, 'Мой голубь');
   const wrap = document.createElement('div');
   wrap.className = 'settings-wrap';
-  wrap.innerHTML = `<div class="settings-profile"><div class="avatar" id="settingsAvatar"></div><div><b id="settingsDisplayName"></b><small id="settingsUsername"></small></div></div><label for="displayName">Имя</label><input id="displayName" maxlength="32"><label for="bioField">О себе</label><textarea id="bioField" rows="3" maxlength="160"></textarea><label>Юзернейм</label><div class="username-readonly">@${esc(profile.username)}</div><label for="themeSelect">Тема</label><select id="themeSelect"><option value="dark">Тёмная</option><option value="light">Светлая</option></select><label for="wallSelect">Обои чата</label><select id="wallSelect"><option value="plain">Свечение</option><option value="dots">Точки</option><option value="aurora">Северное сияние</option><option value="sunset">Закат</option></select><label>Цвет интерфейса</label><div class="swatches"></div><button class="btn primary" id="saveProfile" type="button">Сохранить</button><button class="btn secondary" id="changeAvatar" type="button">Изменить аватарку</button>`;
+  wrap.innerHTML = `<div class="settings-profile"><div class="avatar" id="settingsAvatar"></div><div><b id="settingsDisplayName"></b><small id="settingsUsername"></small></div></div><label for="displayName">Имя</label><input id="displayName" maxlength="32"><label for="bioField">О себе</label><textarea id="bioField" rows="3" maxlength="160"></textarea><label>Юзернейм</label><input id="usernameEdit" maxlength="25" autocapitalize="none" autocomplete="off" value="${esc(profile.username)}"><label for="themeSelect">Тема</label><select id="themeSelect"><option value="dark">Тёмная</option><option value="light">Светлая</option></select><label for="wallSelect">Обои чата</label><select id="wallSelect"><option value="plain">Свечение</option><option value="dots">Точки</option><option value="aurora">Северное сияние</option><option value="sunset">Закат</option></select><label>Цвет интерфейса</label><div class="swatches"></div><button class="btn primary" id="saveProfile" type="button">Сохранить</button><button class="btn secondary" id="changeAvatar" type="button">Изменить аватарку</button>`;
   box.append(wrap);
   setAvatar($('#settingsAvatar'), profile.avatar || '🐦');
   $('#settingsDisplayName').textContent = profile.displayName || profile.username;
@@ -428,9 +450,24 @@ function renderSettings(box) {
   $('#saveProfile').addEventListener('click', async () => {
     const displayName = $('#displayName').value.trim() || profile.username;
     const bio = $('#bioField').value.trim();
+    const username = normalizeUsername($('#usernameEdit').value);
+    if (!validUsername(username)) return showToast('Юзернейм: 3–24 символа, латиница, цифры и _');
     try {
-      await updateDoc(doc(db, 'users', currentUser.uid), { displayName, bio });
-      profile = { ...profile, displayName, bio };
+      const uid = currentUser.uid;
+      const old = profile.username;
+      await runTransaction(db, async transaction => {
+        if (username !== old) {
+          const nextRef = doc(db, 'usernames', username);
+          const oldRef = doc(db, 'usernames', old);
+          const next = await transaction.get(nextRef);
+          const previous = await transaction.get(oldRef);
+          if (next.exists() && next.data().uid !== uid) throw new Error('Этот юзернейм уже занят.');
+          if (!next.exists()) transaction.set(nextRef, { uid, username });
+          if (previous.exists() && previous.data().uid === uid) transaction.delete(oldRef);
+        }
+        transaction.update(doc(db, 'users', uid), { username, displayName, bio });
+      });
+      profile = { ...profile, username, displayName, bio };
       await syncParticipants();
       updateProfileBar();
       renderSidebar();
@@ -470,8 +507,11 @@ function imageToDataUrl(file, maxSide = 1200, quality = 0.72, maxBytes = 500000)
 async function openChat(chat) {
   currentChat = chat;
   currentChatId = chat.id;
+  if (editing) $('#messageInput').value = '';
   setReply(null);
   seenIds = null;
+  shownMessages = [];
+  markedId = null;
   $('#messages').replaceChildren();
   $('#emptyState').classList.add('hidden');
   $('#chatPanel').classList.remove('hidden');
@@ -488,6 +528,10 @@ async function openChat(chat) {
 }
 function renderMessages(messages) {
   const box = $('#messages');
+  const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const top = box.scrollTop;
+  shownMessages = messages;
+  let lastDay = '';
   box.replaceChildren();
   const known = seenIds;
   seenIds = new Set(messages.map(item => item.id));
@@ -517,12 +561,36 @@ function renderMessages(messages) {
     }
     const time = document.createElement('small');
     const date = message.createdAt?.toDate ? message.createdAt.toDate() : new Date();
-    time.textContent = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    time.textContent = (message.editedAt ? 'изменено ' : '') + date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    if (message.authorUid === currentUser.uid && currentChat.type === 'direct') {
+      const other = currentChat.members.find(id => id !== currentUser.uid);
+      const read = currentChat.lastRead?.[other];
+      time.textContent += !message.createdAt ? ' 🕓' : (read && read.toMillis() >= message.createdAt.toMillis() ? ' ✓✓' : ' ✓');
+    }
+    const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (day !== lastDay) {
+      lastDay = day;
+      box.append(Object.assign(document.createElement('div'), { className: 'day', textContent: day }));
+    }
     bubble.append(time);
     box.append(bubble);
   });
-  box.scrollTop = box.scrollHeight;
+  box.scrollTop = stick || messages.at(-1)?.authorUid === currentUser.uid && !known?.has(messages.at(-1).id) ? box.scrollHeight : top;
+  markRead();
 }
+async function markRead() {
+  if (currentChat?.type !== 'direct' || document.visibilityState !== 'visible') return;
+  if (innerWidth <= 700 && !$('#app').classList.contains('chat-open')) return;
+  const last = shownMessages.findLast(item => item.authorUid !== currentUser.uid);
+  if (!last?.createdAt || markedId === last.id) return;
+  const read = currentChat.lastRead?.[currentUser.uid];
+  if (read && read.toMillis() >= last.createdAt.toMillis()) return;
+  markedId = last.id;
+  try {
+    await updateDoc(doc(db, 'chats', currentChat.id), { [`lastRead.${currentUser.uid}`]: serverTimestamp() });
+  } catch (error) { markedId = null; }
+}
+document.addEventListener('visibilitychange', () => { if (currentUser) markRead(); });
 async function sendMessage(message) {
   if (!currentChat || !currentUser) return;
   try {
@@ -531,7 +599,7 @@ async function sendMessage(message) {
       authorUid: currentUser.uid,
       createdAt: serverTimestamp()
     });
-    await updateDoc(doc(db, 'chats', currentChat.id), { updatedAt: serverTimestamp(), lastMessage: message.type === 'text' ? message.text.slice(0, 80) : (message.type === 'audio' ? 'Голосовое сообщение' : 'Фото') });
+    await updateDoc(doc(db, 'chats', currentChat.id), { updatedAt: serverTimestamp(), lastSender: currentUser.uid, lastMessage: message.type === 'text' ? message.text.slice(0, 80) : (message.type === 'audio' ? 'Голосовое сообщение' : 'Фото') });
   } catch (error) {
     showToast(friendlyError(error));
   }
@@ -541,6 +609,13 @@ function sendText() {
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
+  input.style.height = '';
+  if (editing) {
+    const target = editing;
+    setReply(null);
+    changeMessage(target, text);
+    return;
+  }
   sendMessage(replyTo ? { type: 'text', text, replyTo } : { type: 'text', text });
   setReply(null);
 }
@@ -646,7 +721,7 @@ function createUserRow(user) {
   username.textContent = '@' + user.username;
   copy.append(name, username);
   row.append(avatar, copy);
-  row.addEventListener('click', () => startDirectChat(user));
+  row.addEventListener('click', () => openProfile(user, false));
   return row;
 }
 async function startDirectChat(otherUser) {
@@ -705,14 +780,17 @@ document.querySelectorAll('.tab').forEach(button => button.addEventListener('cli
   renderSidebar();
 }));
 $('#profileBtn').addEventListener('click', () => openProfile(profile, true));
-$('#peerBtn').addEventListener('click', async () => {
-  if (currentChat?.type === 'favorites') return openProfile(profile, true);
-  if (currentChat?.type !== 'direct') return;
-  const uid = currentChat.members.find(id => id !== currentUser.uid);
+async function showUser(uid) {
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     if (snap.exists()) openProfile(snap.data(), false);
+    else showToast('Профиль не найден');
   } catch (error) { showToast(friendlyError(error)); }
+}
+$('#peerBtn').addEventListener('click', async () => {
+  if (currentChat?.type === 'favorites') return openProfile(profile, true);
+  if (currentChat?.type !== 'direct') return;
+  showUser(currentChat.members.find(id => id !== currentUser.uid));
 });
 function openProfile(user, own) {
   const box = $('#modalContent');
@@ -733,6 +811,11 @@ function openProfile(user, own) {
     });
     box.append(edit);
   }
+  if (!own) {
+    const write = Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', textContent: 'Написать' });
+    write.addEventListener('click', () => { $('#modal').classList.add('hidden'); startDirectChat(user); });
+    box.append(write);
+  }
   $('#modal').classList.remove('hidden');
 }
 async function syncParticipants() {
@@ -742,12 +825,32 @@ async function syncParticipants() {
     .map(chat => updateDoc(doc(db, 'chats', chat.id), { [`participants.${uid}`]: me })));
   if (results.some(result => result.status === 'rejected')) showToast('Профиль сохранён, но обновился не во всех чатах');
 }
+async function changeMessage(message, text) {
+  const chatId = currentChat.id;
+  const isLast = shownMessages.at(-1)?.id === message.id;
+  const previous = shownMessages.at(-2);
+  const preview = item => !item ? '' : item.type === 'text' ? item.text.slice(0, 80) : item.type === 'audio' ? 'Голосовое сообщение' : 'Фото';
+  try {
+    const ref = doc(db, 'chats', chatId, 'messages', message.id);
+    if (text === null) await deleteDoc(ref);
+    else await updateDoc(ref, { text, editedAt: serverTimestamp() });
+    if (isLast) await updateDoc(doc(db, 'chats', chatId), { lastMessage: text === null ? preview(previous) : text.slice(0, 80) });
+  } catch (error) { showToast(friendlyError(error)); }
+}
 function setReply(value) {
+  editing = null;
   replyTo = value;
   $('#replyBar').classList.toggle('hidden', !value);
   $('#replyText').textContent = value ? `${value.author}: ${value.text}` : '';
 }
-$('#replyCancel').addEventListener('click', () => setReply(null));
+$('#replyCancel').addEventListener('click', () => {
+  if (editing) $('#messageInput').value = '';
+  setReply(null);
+});
+$('#messageInput').addEventListener('input', event => {
+  event.target.style.height = 'auto';
+  event.target.style.height = Math.min(event.target.scrollHeight + 2, 130) + 'px';
+});
 function closeMenu() {
   document.querySelector('.menu')?.remove();
 }
@@ -763,9 +866,20 @@ function openMenu(message, x, y) {
     link.download = message.type === 'audio' ? 'golub-voice' : 'golub-photo.jpg';
     link.click();
   }]);
+  if (message.authorUid === currentUser.uid) {
+    if (message.type === 'text') actions.push(['Изменить', () => {
+      setReply(null);
+      editing = message;
+      $('#replyBar').classList.remove('hidden');
+      $('#replyText').textContent = 'Изменение: ' + message.text;
+      $('#messageInput').value = message.text;
+      $('#messageInput').focus();
+    }]);
+    actions.push(['Удалить у всех', () => { if (confirm('Удалить сообщение у всех?')) changeMessage(message, null); }]);
+  }
   if (currentChat.type !== 'favorites') actions.push(['Сохранить в Избранное', async () => {
     const id = `fav_${currentUser.uid}`;
-    const { id: _, authorUid, createdAt, replyTo: __, ...copy } = message;
+    const { id: _, authorUid, createdAt, replyTo: __, editedAt, ...copy } = message;
     try {
       await addDoc(collection(db, 'chats', id, 'messages'), { ...copy, authorUid: currentUser.uid, createdAt: serverTimestamp() });
       await updateDoc(doc(db, 'chats', id), { updatedAt: serverTimestamp(), lastMessage: text.slice(0, 80) });

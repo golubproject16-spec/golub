@@ -55,7 +55,7 @@ body[data-wall=sunset] .messages{background:linear-gradient(180deg,#31277a55,#a8
 @media(pointer:coarse){.message{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}}
 .composer{position:relative;display:flex;align-items:center;gap:6px;padding:8px 10px max(10px,env(safe-area-inset-bottom))}
 .composer>.icon-btn{background:var(--glass);width:42px;height:42px}
-.composer input{flex:1;min-width:0;border-radius:22px;padding:10px 15px;background:var(--glass)}
+.composer textarea{resize:none;flex:1;min-width:0;border-radius:22px;padding:10px 15px;background:var(--glass)}
 .composer>.send-btn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));flex-shrink:0}
 #recordBtn.recording{background:#e5485d;color:#fff;animation:pulse 1.2s infinite}
 .reply-bar{position:absolute;left:10px;right:10px;bottom:100%;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:16px}.reply-bar span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -87,3 +87,10 @@ body[data-wall=sunset] .messages{background:linear-gradient(180deg,#31277a55,#a8
 @keyframes pulse{50%{box-shadow:0 0 0 8px #e5485d30}}
 @media(max-width:700px){.sidebar{width:100%;border:0}.chat-area{display:none}.app.chat-open .sidebar{display:none}.app.chat-open .chat-area{display:block}.mobile-back{display:grid}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.meta{align-self:flex-start;text-align:right;font-size:11px;color:var(--muted)}.meta i{display:block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin:8px 0 0 auto}
+.day{align-self:center;flex-shrink:0;margin:8px 0;padding:3px 12px;border-radius:14px;font-size:12px;background:var(--glass)}
+.tabs::before{content:"";position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/3);border-radius:26px;background:color-mix(in srgb,var(--accent) 32%,transparent);transition:transform .35s cubic-bezier(.3,1.25,.5,1)}
+.tabs:has(.tab:nth-child(2).active)::before{transform:translateX(100%)}.tabs:has(.tab:nth-child(3).active)::before{transform:translateX(200%)}
+.tab{position:relative}.tab.active{background:none}
+.modal-card .btn{width:100%;margin-top:8px}
