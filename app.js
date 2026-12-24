@@ -200,27 +200,102 @@ $('#backBtn').addEventListener('click', () => {
     showError('');
   }
 });
-$('#avatarFile').addEventListener('change', async event => {
+$('#avatarFile').addEventListener('change', event => {
   const file = event.target.files?.[0];
+  event.target.value = '';
   if (!file) return;
-  try {
-    const avatar = await imageToDataUrl(file, 220, 0.72, 180000);
-    if (currentUser && profile) {
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.onload = () => { URL.revokeObjectURL(url); openCropper(image); };
+  image.onerror = () => { URL.revokeObjectURL(url); showToast('Не получилось открыть эту картинку.'); };
+  image.src = url;
+});
+function openCropper(image) {
+  const size = 320;
+  const box = $('#modalContent');
+  box.innerHTML = `<h2>Новое фото</h2><canvas class="crop" width="${size}" height="${size}"></canvas><input class="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Масштаб"><button class="btn primary" type="button">Сохранить</button><button class="btn secondary" type="button">Отмена</button>`;
+  const canvas = box.querySelector('canvas');
+  const slider = box.querySelector('.zoom');
+  const context = canvas.getContext('2d');
+  const base = size / Math.min(image.width, image.height);
+  let zoom = 1;
+  let x = (size - image.width * base) / 2;
+  let y = (size - image.height * base) / 2;
+  const draw = () => {
+    const w = image.width * base * zoom;
+    const h = image.height * base * zoom;
+    x = Math.min(0, Math.max(size - w, x));
+    y = Math.min(0, Math.max(size - h, y));
+    context.fillStyle = '#000';
+    context.fillRect(0, 0, size, size);
+    context.drawImage(image, x, y, w, h);
+  };
+  const setZoom = value => {
+    const next = Math.min(4, Math.max(1, value));
+    x = size / 2 - (size / 2 - x) * next / zoom;
+    y = size / 2 - (size / 2 - y) * next / zoom;
+    zoom = next;
+    slider.value = next;
+    draw();
+  };
+  const points = new Map();
+  canvas.onpointerdown = event => { canvas.setPointerCapture(event.pointerId); points.set(event.pointerId, event); };
+  canvas.onpointerup = canvas.onpointercancel = event => points.delete(event.pointerId);
+  canvas.onpointermove = event => {
+    const previous = points.get(event.pointerId);
+    if (!previous) return;
+    const other = [...points.values()].find(point => point.pointerId !== event.pointerId);
+    points.set(event.pointerId, event);
+    if (other) {
+      const distance = point => Math.hypot(point.clientX - other.clientX, point.clientY - other.clientY);
+      setZoom(zoom * distance(event) / (distance(previous) || 1));
+    } else {
+      const ratio = size / canvas.clientWidth;
+      x += (event.clientX - previous.clientX) * ratio;
+      y += (event.clientY - previous.clientY) * ratio;
+      draw();
+    }
+  };
+  canvas.onwheel = event => { event.preventDefault(); setZoom(zoom - event.deltaY / 500); };
+  slider.oninput = () => setZoom(Number(slider.value));
+  const [save, cancel] = box.querySelectorAll('button');
+  const close = () => $('#modal').classList.add('hidden');
+  cancel.onclick = close;
+  save.onclick = async () => {
+    const avatar = canvas.toDataURL('image/jpeg', 0.8);
+    if (!currentUser || !profile) {
+      registration.avatar = avatar;
+      close();
+      renderRegisterStep();
+      return;
+    }
+    save.disabled = true;
+    try {
       await updateDoc(doc(db, 'users', currentUser.uid), { avatar });
       profile = { ...profile, avatar };
       updateProfileBar();
       await syncParticipants();
       if (activeTab === 'settings') renderSidebar();
+      close();
       showToast('Аватарка обновлена');
-    } else {
-      registration.avatar = avatar;
-      renderRegisterStep();
+    } catch (error) {
+      save.disabled = false;
+      showToast(friendlyError(error));
     }
-  } catch (error) {
-    if (currentUser) showToast('Не удалось обновить аватарку. Попробуй другое фото.');
-    else showError('Не получилось обработать эту картинку. Выбери другое фото.');
-  }
+  };
+  draw();
+  $('#modal').classList.remove('hidden');
+}
+$('#wallFile').addEventListener('change', async event => {
+  const file = event.target.files?.[0];
   event.target.value = '';
+  if (!file) return;
+  try {
+    localStorage.setItem('golub_wallimg', await imageToDataUrl(file, 1400, 0.7, 600000));
+    localStorage.setItem('golub_wall', 'custom');
+    applyTheme();
+    if (activeTab === 'settings') renderSidebar();
+  } catch (error) { showToast('Не удалось сохранить обои. Выбери фото поменьше.'); }
 });
 
 $('#loginBtn').addEventListener('click', async () => {
@@ -312,6 +387,13 @@ function applyTheme() {
   document.body.classList.toggle('light', pref('golub_theme', 'dark') === 'light');
   document.body.dataset.accent = pref('golub_accent', 'violet');
   document.body.dataset.wall = pref('golub_wall', 'plain');
+  const style = document.body.style;
+  style.setProperty('--wallimg', `url("${pref('golub_wallimg', '')}")`);
+  style.setProperty('--fs', pref('golub_font', '15') + 'px');
+  style.setProperty('--r', pref('golub_radius', '20') + 'px');
+  const bubble = pref('golub_bubble', '');
+  if (bubble) style.setProperty('--mine', bubble);
+  else style.removeProperty('--mine');
 }
 function markTab() {
   document.querySelectorAll('.tab').forEach(button => button.classList.toggle('active', button.dataset.tab === activeTab));
@@ -421,7 +503,7 @@ function renderSettings(box) {
   appendSectionLabel(box, 'Мой голубь');
   const wrap = document.createElement('div');
   wrap.className = 'settings-wrap';
-  wrap.innerHTML = `<div class="settings-profile"><div class="avatar" id="settingsAvatar"></div><div><b id="settingsDisplayName"></b><small id="settingsUsername"></small></div></div><label for="displayName">Имя</label><input id="displayName" maxlength="32"><label for="bioField">О себе</label><textarea id="bioField" rows="3" maxlength="160"></textarea><label>Юзернейм</label><input id="usernameEdit" maxlength="25" autocapitalize="none" autocomplete="off" value="${esc(profile.username)}"><label for="themeSelect">Тема</label><select id="themeSelect"><option value="dark">Тёмная</option><option value="light">Светлая</option></select><label for="wallSelect">Обои чата</label><select id="wallSelect"><option value="plain">Свечение</option><option value="dots">Точки</option><option value="aurora">Северное сияние</option><option value="sunset">Закат</option></select><label>Цвет интерфейса</label><div class="swatches"></div><button class="btn primary" id="saveProfile" type="button">Сохранить</button><button class="btn secondary" id="changeAvatar" type="button">Изменить аватарку</button>`;
+  wrap.innerHTML = `<div class="settings-profile"><div class="avatar" id="settingsAvatar"></div><div><b id="settingsDisplayName"></b><small id="settingsUsername"></small></div></div><label for="displayName">Имя</label><input id="displayName" maxlength="32"><label for="bioField">О себе</label><textarea id="bioField" rows="3" maxlength="160"></textarea><label>Юзернейм</label><input id="usernameEdit" maxlength="25" autocapitalize="none" autocomplete="off" value="${esc(profile.username)}"><label for="themeSelect">Тема</label><select id="themeSelect"><option value="dark">Тёмная</option><option value="light">Светлая</option></select><label for="wallSelect">Обои чата</label><select id="wallSelect"><option value="plain">Свечение</option><option value="dots">Точки</option><option value="aurora">Северное сияние</option><option value="sunset">Закат</option><option value="ocean">Океан</option><option value="night">Ночное небо</option><option value="lines">Минимализм</option><option value="custom">Своё фото</option></select><label>Цвет интерфейса</label><div class="swatches"></div><button class="btn primary" id="saveProfile" type="button">Сохранить</button><button class="btn secondary" id="changeAvatar" type="button">Изменить аватарку</button>`;
   box.append(wrap);
   setAvatar($('#settingsAvatar'), profile.avatar || '🐦');
   $('#settingsDisplayName').textContent = profile.displayName || profile.username;
@@ -446,6 +528,21 @@ function renderSettings(box) {
       wrap.querySelectorAll('.swatches button').forEach(item => item.classList.toggle('chosen', item === swatch));
     });
     wrap.querySelector('.swatches').append(swatch);
+  });
+  wrap.querySelector('.swatches').insertAdjacentHTML('afterend', `<label for="bubbleSelect">Цвет моих сообщений</label><select id="bubbleSelect"><option value="">Как акцент</option><option value="#1f7a5c">Изумрудный</option><option value="#a23f6d">Ягодный</option><option value="#454b6b">Графитовый</option></select><label for="fontRange">Размер текста</label><input type="range" id="fontRange" min="13" max="21"><label for="radiusRange">Скругление сообщений</label><input type="range" id="radiusRange" min="8" max="24"><div class="preview"><div class="message">Так выглядит входящее</div><div class="message mine">А так моё</div></div><button class="btn secondary" type="button" id="wallUpload">Загрузить свои обои</button><button class="btn secondary" type="button" id="wallReset">Стандартный фон</button>`);
+  for (const [id, key, fallback] of [['#bubbleSelect', 'golub_bubble', ''], ['#fontRange', 'golub_font', '15'], ['#radiusRange', 'golub_radius', '20']]) {
+    $(id).value = pref(key, fallback);
+    $(id).addEventListener('input', event => { localStorage.setItem(key, event.target.value); applyTheme(); });
+  }
+  $('#wallUpload').addEventListener('click', () => $('#wallFile').click());
+  $('#wallReset').addEventListener('click', () => {
+    localStorage.removeItem('golub_wallimg');
+    localStorage.setItem('golub_wall', 'plain');
+    applyTheme();
+    $('#wallSelect').value = 'plain';
+  });
+  $('#wallSelect').addEventListener('change', () => {
+    if ($('#wallSelect').value === 'custom' && !pref('golub_wallimg', '')) $('#wallFile').click();
   });
   $('#saveProfile').addEventListener('click', async () => {
     const displayName = $('#displayName').value.trim() || profile.username;
@@ -682,7 +779,13 @@ async function searchUsers(term) {
   const username = normalizeUsername(term);
   const box = $('#sidebarContent');
   box.replaceChildren();
-  appendSectionLabel(box, 'Результаты поиска');
+  const needle = term.trim().toLowerCase();
+  const matches = chats.filter(chat => `${chatTitle(chat)} ${chatSubtitle(chat)}`.toLowerCase().includes(needle.replace(/^@/, '')));
+  if (matches.length) {
+    appendSectionLabel(box, 'Мои чаты');
+    matches.forEach(chat => box.append(createChatRow(chat)));
+  }
+  appendSectionLabel(box, 'Люди');
   if (username.length < 2) {
     const note = document.createElement('p');
     note.className = 'sidebar-hint';
@@ -693,6 +796,7 @@ async function searchUsers(term) {
   try {
     const usersQuery = query(collection(db, 'users'), where('username', '>=', username), where('username', '<=', username + '\uf8ff'), limit(20));
     const result = await getDocs(usersQuery);
+    if ($('#searchInput').value.trim() !== term) return;
     const found = result.docs.map(item => ({ uid: item.id, ...item.data() })).filter(user => user.uid !== currentUser.uid);
     if (!found.length) {
       const note = document.createElement('p');
